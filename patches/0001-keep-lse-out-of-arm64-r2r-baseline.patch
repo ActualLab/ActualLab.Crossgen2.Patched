@@ -1,0 +1,12 @@
+diff --git a/src/coreclr/tools/Common/InstructionSetHelpers.cs b/src/coreclr/tools/Common/InstructionSetHelpers.cs
+index ed7f1649449..20c82a1f86e 100644
+--- a/src/coreclr/tools/Common/InstructionSetHelpers.cs
++++ b/src/coreclr/tools/Common/InstructionSetHelpers.cs
+@@ -80,7 +80,6 @@ public static InstructionSetSupport ConfigureInstructionSetSupport(string instru
+                     {
+                         // While Unix needs a lower baseline due to things like Raspberry PI
+                         instructionSetSupportBuilder.AddSupportedInstructionSet("armv8-a");
+-                        instructionSetSupportBuilder.AddSupportedInstructionSet("lse");
+                     }
+                 }
+                 else

@@ -1,0 +1,78 @@
+name: Build
+
+# Builds the patched crossgen2 on every supported host and packs them into one NuGet package.
+# Publish.yml calls it, then pushes the package.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  crossgen2:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows is what most Android release builds run on
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: osx-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build crossgen2
+        shell: bash
+        run: build/build-crossgen2.sh ${{ matrix.rid }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crossgen2-${{ matrix.rid }}
+          path: artifacts/packs/${{ matrix.rid }}
+          if-no-files-found: error
+
+  pack:
+    needs: crossgen2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: crossgen2-*
+          path: artifacts/download
+
+      - name: Restore pack layout
+        shell: bash
+        run: |
+          mkdir -p artifacts/packs
+          for dir in artifacts/download/crossgen2-*; do
+            rid="${dir##*/crossgen2-}"
+            mv "$dir" "artifacts/packs/$rid"
+            # Artifacts drop the executable bit
+            chmod +x "artifacts/packs/$rid/tools/crossgen2" 2>/dev/null || true
+          done
+
+      - name: Pack
+        shell: bash
+        run: build/pack.sh win-x64 linux-x64 osx-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nupkg
+          path: artifacts/nupkg/*.nupkg
+          if-no-files-found: error

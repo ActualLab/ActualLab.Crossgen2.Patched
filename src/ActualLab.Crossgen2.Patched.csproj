@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packs what build/build-crossgen2.sh produced in artifacts/packs; nothing here is compiled. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/nupkg</PackageOutputPath>
+
+    <PackageId>ActualLab.Crossgen2.Patched</PackageId>
+    <Version>$(PackageVersion)</Version>
+    <Authors>ActualLab</Authors>
+    <Description>The .NET crossgen2 (ReadyToRun compiler), patched so ReadyToRun code for Linux and Android arm64 doesn't assume ARMv8.1 LSE atomics. Without it, .NET 11 discards the whole ReadyToRun image on CPUs without LSE (Cortex-A53/A73-class phones) and JIT-compiles everything at startup: dotnet/runtime#137348. Not an official Microsoft build.</Description>
+    <PackageTags>crossgen2;readytorun;r2r;android;arm64;lse;startup</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ActualLab/ActualLab.Crossgen2.Patched</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ActualLab/ActualLab.Crossgen2.Patched</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/packs/**" Pack="true" PackagePath="packs/" />
+    <None Include="build/ActualLab.Crossgen2.Patched.targets" Pack="true" PackagePath="build/" />
+  </ItemGroup>
+</Project>

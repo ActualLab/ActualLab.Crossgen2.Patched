@@ -1,0 +1,45 @@
+<Project>
+  <!--
+    Replaces the crossgen2 the .NET SDK uses for ReadyToRun with the patched one in this package
+    (see https://github.com/ActualLab/ActualLab.Crossgen2.Patched).
+
+    It applies only when the project's crossgen2 pack has the exact version this package was built
+    from: a crossgen2 must match the runtime its images run on, and a newer .NET release may already
+    contain the fix. Otherwise the build warns and uses the SDK's crossgen2 as usual.
+
+    Opt out with <ActualLabCrossgen2PatchedEnabled>false</ActualLabCrossgen2PatchedEnabled>.
+  -->
+  <PropertyGroup>
+    <ActualLabCrossgen2PatchedEnabled Condition="'$(ActualLabCrossgen2PatchedEnabled)' == ''">true</ActualLabCrossgen2PatchedEnabled>
+    <!-- Keep in sync with DOTNET_VERSION in build/versions.env (build/pack.sh checks it) -->
+    <ActualLabCrossgen2PatchedDotNetVersion>11.0.0</ActualLabCrossgen2PatchedDotNetVersion>
+  </PropertyGroup>
+
+  <Target Name="ActualLabUsePatchedCrossgen2"
+          BeforeTargets="ResolveReadyToRunCompilers"
+          Condition="'$(ActualLabCrossgen2PatchedEnabled)' == 'true' and '@(ResolvedCrossgen2Pack)' != ''">
+    <PropertyGroup>
+      <_ActualLabCrossgen2PatchedDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'packs', '$(NETCoreSdkRuntimeIdentifier)'))</_ActualLabCrossgen2PatchedDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ActualLabCrossgen2Pack Include="@(ResolvedCrossgen2Pack)"
+                               Condition="'%(ResolvedCrossgen2Pack.NuGetPackageVersion)' == '$(ActualLabCrossgen2PatchedDotNetVersion)'" />
+      <_ActualLabCrossgen2OtherPack Include="@(ResolvedCrossgen2Pack)" Exclude="@(_ActualLabCrossgen2Pack)" />
+    </ItemGroup>
+
+    <Warning Condition="'@(_ActualLabCrossgen2OtherPack)' != ''"
+             Code="ALCG2001"
+             Text="ActualLab.Crossgen2.Patched is built for crossgen2 $(ActualLabCrossgen2PatchedDotNetVersion), but this project uses @(_ActualLabCrossgen2OtherPack->'%(NuGetPackageVersion)'). The SDK's crossgen2 is used. Update the package, or remove it if this .NET version already contains the fix." />
+    <Warning Condition="'@(_ActualLabCrossgen2Pack)' != '' and !Exists('$(_ActualLabCrossgen2PatchedDir)tools')"
+             Code="ALCG2002"
+             Text="ActualLab.Crossgen2.Patched has no crossgen2 for this host ($(NETCoreSdkRuntimeIdentifier)). The SDK's crossgen2 is used." />
+
+    <ItemGroup Condition="'@(_ActualLabCrossgen2Pack)' != '' and Exists('$(_ActualLabCrossgen2PatchedDir)tools')">
+      <ResolvedCrossgen2Pack Remove="@(_ActualLabCrossgen2Pack)" />
+      <ResolvedCrossgen2Pack Include="@(_ActualLabCrossgen2Pack)" PackageDirectory="$(_ActualLabCrossgen2PatchedDir)" />
+    </ItemGroup>
+    <Message Importance="high"
+             Condition="'@(_ActualLabCrossgen2Pack)' != '' and Exists('$(_ActualLabCrossgen2PatchedDir)tools')"
+             Text="ActualLab.Crossgen2.Patched: ReadyToRun uses $(_ActualLabCrossgen2PatchedDir)tools" />
+  </Target>
+</Project>

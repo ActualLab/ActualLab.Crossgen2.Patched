@@ -1,0 +1,96 @@
+name: Publish
+
+# Builds the package (Build.yml) and publishes it to nuget.org, then creates the GitHub release and
+# mirrors the package to GitHub Packages. Started manually from the Actions tab.
+# The "release" environment requires an approval from one of its reviewers (repository settings).
+# nuget.org authenticates via trusted publishing, so the repository holds no API key:
+# a nuget.org trusted publishing policy for ActualLab/ActualLab.Crossgen2.Patched + Publish.yml
+# + the "release" environment; the NUGET_USER secret is the nuget.org profile name of that policy's creator.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/Build.yml
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # Trusted publishing exchanges the workflow's OIDC token for short-lived keys
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version
+        id: version
+        run: |
+          source build/versions.env
+          echo "version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nupkg
+          path: nupkg
+
+      # The key it produces is valid for 1 hour, so it goes right before the push
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        run: >
+          dotnet nuget push "nupkg/*.nupkg" --source https://api.nuget.org/v3/index.json
+          --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --skip-duplicate
+
+  # A separate job, so the publishing one never gets write access to the repository.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nupkg
+          path: nupkg
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: >
+          gh release create "v$VERSION" nupkg/*.nupkg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "$VERSION" --notes "ActualLab.Crossgen2.Patched $VERSION. See README.md for what it changes."
+
+  # Mirrors the package to GitHub Packages, so it's listed on the repository page; nuget.org stays the primary feed.
+  github-packages:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nupkg
+          path: nupkg
+
+      - name: Push to GitHub Packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          dotnet nuget push "nupkg/*.nupkg" --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json"
+          --api-key "$GH_TOKEN" --skip-duplicate
