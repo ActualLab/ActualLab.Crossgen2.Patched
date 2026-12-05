@@ -53,7 +53,9 @@ mkdir -p "$native_dir"
 find "$work/pack/tools" -maxdepth 1 -type f ! -name 'crossgen2*' -exec cp {} "$native_dir/" \;
 
 if [ "$os" = win ]; then
-    (cd "$runtime" && ./build.cmd -subset clr.tools -c Release -a "$arch")
+    # System32 first: under Git Bash, Git's GNU tar shadows Windows' tar, and the runtime build's
+    # SDK install can't extract its .tar.gz with it
+    (cd "$runtime" && PATH="/c/Windows/System32:$PATH" ./build.cmd -subset clr.tools -c Release -a "$arch")
 else
     (cd "$runtime" && ./build.sh -subset clr.tools -c Release -a "$arch")
 fi
