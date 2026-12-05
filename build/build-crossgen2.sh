@@ -63,6 +63,8 @@ fi
 # 4. The pack layout the SDK expects (tools/<crossgen2>), with the patched NativeAOT-compiled crossgen2
 cp -R "$work/pack/tools" "$out/tools"
 cp "$native_dir/crossgen2-published/$exe" "$out/tools/$exe"
+# The pack's files come from a .nupkg, which keeps no file modes, and cp keeps the target's mode
+chmod +x "$out/tools/$exe"
 cp "$work/pack/LICENSE.TXT" "$work/pack/THIRD-PARTY-NOTICES.TXT" "$out/"
 "$out/tools/$exe" --version
 echo "built $out"
