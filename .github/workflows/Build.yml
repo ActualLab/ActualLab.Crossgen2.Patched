@@ -32,7 +32,7 @@ jobs:
 
       - name: Build crossgen2
         shell: bash
-        run: build/build-crossgen2.sh ${{ matrix.rid }}
+        run: bash build/build-crossgen2.sh ${{ matrix.rid }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -69,7 +69,7 @@ jobs:
 
       - name: Pack
         shell: bash
-        run: build/pack.sh win-x64 linux-x64 osx-arm64
+        run: bash build/pack.sh win-x64 linux-x64 osx-arm64
 
       - uses: actions/upload-artifact@v4
         with:

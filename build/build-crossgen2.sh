@@ -34,6 +34,8 @@ mkdir -p "$work/pack"
 runtime="${RUNTIME_DIR:-$work/runtime}"
 if [ -z "${RUNTIME_DIR:-}" ]; then
     git init -q "$runtime"
+    # dotnet/runtime has paths longer than Windows' default limit
+    git -C "$runtime" config core.longpaths true
     git -C "$runtime" fetch -q --depth 1 https://github.com/dotnet/runtime.git "$RUNTIME_COMMIT"
     git -C "$runtime" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
