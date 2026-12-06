@@ -11,8 +11,8 @@
     <PackageId>ActualLab.Crossgen2.Patched</PackageId>
     <Version>$(PackageVersion)</Version>
     <Authors>ActualLab</Authors>
-    <Description>The .NET crossgen2 (ReadyToRun compiler), patched so ReadyToRun code for Linux and Android arm64 doesn't assume ARMv8.1 LSE atomics. Without it, .NET 11 discards the whole ReadyToRun image on CPUs without LSE (Cortex-A53/A73-class phones) and JIT-compiles everything at startup: dotnet/runtime#137348. Not an official Microsoft build.</Description>
-    <PackageTags>crossgen2;readytorun;r2r;android;arm64;lse;startup</PackageTags>
+    <Description>The .NET 11 crossgen2 (ReadyToRun compiler) with two upstream fixes. ReadyToRun code for Linux and Android arm64 no longer assumes ARMv8.1 LSE atomics, so Cortex-A53/A73-class phones keep the ReadyToRun image instead of JIT-compiling everything at startup (dotnet/runtime#137348). Partial ReadyToRun images for targets without a JIT (iOS, tvOS, Mac Catalyst, browser) keep their hardware intrinsic methods, so interpreted code doesn't throw PlatformNotSupportedException (dotnet/runtime#134030, #138183). Not an official Microsoft build.</Description>
+    <PackageTags>crossgen2;readytorun;r2r;android;ios;arm64;lse;intrinsics;startup</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/ActualLab/ActualLab.Crossgen2.Patched</PackageProjectUrl>
     <RepositoryUrl>https://github.com/ActualLab/ActualLab.Crossgen2.Patched</RepositoryUrl>

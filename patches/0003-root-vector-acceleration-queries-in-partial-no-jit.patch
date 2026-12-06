@@ -1,0 +1,63 @@
+diff --git a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunHardwareIntrinsicRootProvider.cs b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunHardwareIntrinsicRootProvider.cs
+index 972eb2686e2614..c6fd65b96c4af3 100644
+--- a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunHardwareIntrinsicRootProvider.cs
++++ b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunHardwareIntrinsicRootProvider.cs
+@@ -5,17 +5,24 @@
+ 
+ using Internal.TypeSystem;
+ using Internal.JitInterface;
++using Internal.Text;
+ using System.Diagnostics;
+ 
+ namespace ILCompiler
+ {
+     /// <summary>
+-    /// Root all methods on supported hardware intrinsic classes.
++    /// Root supported hardware intrinsic methods and portable hardware acceleration queries.
+     /// </summary>
+     public class ReadyToRunHardwareIntrinsicRootProvider(ReadyToRunCompilerContext context) : ICompilationRootProvider
+     {
+         public void AddCompilationRoots(IRootingServiceProvider rootProvider)
+         {
++            RootVectorAccelerationQuery("System.Numerics"u8, "Vector"u8);
++            RootVectorAccelerationQuery("System.Runtime.Intrinsics"u8, "Vector64"u8);
++            RootVectorAccelerationQuery("System.Runtime.Intrinsics"u8, "Vector128"u8);
++            RootVectorAccelerationQuery("System.Runtime.Intrinsics"u8, "Vector256"u8);
++            RootVectorAccelerationQuery("System.Runtime.Intrinsics"u8, "Vector512"u8);
++
+             InstructionSetSupport specifiedInstructionSet = context.InstructionSetSupport;
+             TargetArchitecture targetArch = context.Target.Architecture;
+ 
+@@ -29,6 +36,18 @@ public void AddCompilationRoots(IRootingServiceProvider rootProvider)
+                     }
+                 }
+             }
++
++            void RootVectorAccelerationQuery(Utf8Span typeNamespace, Utf8Span typeName)
++            {
++                // The interpreter reports no acceleration, so these queries must be compiled even
++                // when absent from a partial profile. Trimming may have removed unused queries.
++                MethodDesc method = context.SystemModule.GetType(typeNamespace, typeName, throwIfNotFound: false)
++                    ?.GetMethod("get_IsHardwareAccelerated"u8, null);
++                if (method is not null)
++                {
++                    rootProvider.AddCompilationRoot(method, rootMinimalDependencies: false, "Vector hardware acceleration query");
++                }
++            }
+         }
+     }
+ }
+diff --git a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunSingleAssemblyCompilationModuleGroup.cs b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunSingleAssemblyCompilationModuleGroup.cs
+index add2cbc8e43838..ee739eaf52df3c 100644
+--- a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunSingleAssemblyCompilationModuleGroup.cs
++++ b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunSingleAssemblyCompilationModuleGroup.cs
+@@ -31,7 +31,8 @@ protected sealed override bool ContainsMethodBodyCore(MethodDesc method, bool un
+             {
+                 if (!_profileGuidedCompileRestriction.IsMethodInInputProfileData(method) &&
+                     (((ReadyToRunCompilerContext)method.Context).TargetAllowsRuntimeCodeGeneration ||
+-                     !HardwareIntrinsicHelpers.IsHardwareIntrinsic(method)))
++                     (!HardwareIntrinsicHelpers.IsHardwareIntrinsic(method) &&
++                      !(method.IsIntrinsic && method.Name == "get_IsHardwareAccelerated"u8))))
+                     return false;
+             }
+ 

@@ -1,13 +1,18 @@
 # ActualLab.Crossgen2.Patched
 
-.NET 11's crossgen2 (the ReadyToRun compiler), with the one-line fix from
-[dotnet/runtime#137369](https://github.com/dotnet/runtime/pull/137369) for
-[dotnet/runtime#137348](https://github.com/dotnet/runtime/issues/137348). It's a drop-in NuGet package:
-reference it, and the .NET SDK compiles your ReadyToRun code with it.
+.NET 11's crossgen2 (the ReadyToRun compiler), with fixes from dotnet/runtime `main` that .NET 11 doesn't
+have yet. It's a drop-in NuGet package: reference it, and the .NET SDK compiles your ReadyToRun code with it.
 
-**This is not an official Microsoft build.** Remove it once a .NET servicing release contains the fix.
+| Fix | Affects | Upstream |
+|---|---|---|
+| [No LSE in the arm64 ReadyToRun baseline](#lse-atomics-on-linux-and-android-arm64) | Linux and Android arm64 | [#137369](https://github.com/dotnet/runtime/pull/137369) for [#137348](https://github.com/dotnet/runtime/issues/137348) |
+| [Hardware intrinsics in partial ReadyToRun images](#partial-readytorun-on-ios-and-other-targets-without-a-jit) | iOS, tvOS, Mac Catalyst, browser: targets without a JIT | [#134030](https://github.com/dotnet/runtime/pull/134030), [#138183](https://github.com/dotnet/runtime/pull/138183) |
 
-## The problem
+**This is not an official Microsoft build.** Remove it once a .NET servicing release contains the fixes.
+
+## LSE atomics on Linux and Android arm64
+
+### The problem
 
 .NET 11 made ARMv8.1 LSE atomics part of the arm64 ReadyToRun baseline on Linux, and Android counts as
 Linux there. On a CPU without LSE, the runtime then rejects the whole ReadyToRun image (a composite image
@@ -30,22 +35,60 @@ with `DOTNET_EnableArm64Atomics=0` simulating a CPU without LSE:
 That phone has fast cores; on a real Cortex-A53 phone the same JIT work takes several seconds, and
 reports in the issue above show 2-10x slower cold starts.
 
-## The fix
+### The fix
 
-[`patches/`](patches) holds the change, which is the same as dotnet/runtime#137369: ReadyToRun code for
-Linux arm64 no longer assumes LSE. On a CPU without LSE, only the methods that actually use LSE get
-JIT-compiled; everything else still runs precompiled. CPUs with LSE run the same code as before.
+[`0001-keep-lse-out-of-arm64-r2r-baseline.patch`](patches/0001-keep-lse-out-of-arm64-r2r-baseline.patch)
+is the same as dotnet/runtime#137369: ReadyToRun code for Linux arm64 no longer assumes LSE. On a CPU
+without LSE, only the methods that actually use LSE get JIT-compiled; everything else still runs
+precompiled. CPUs with LSE run the same code as before.
+
+## Partial ReadyToRun on iOS and other targets without a JIT
+
+### The problem
+
+Where there's no JIT, CoreCLR interprets every method the ReadyToRun image doesn't contain. The ReadyToRun
+code and the interpreter then disagree about the hardware: crossgen2 compiles `AdvSimd.IsSupported` and
+`Vector128.IsHardwareAccelerated` as `true`, while the interpreter answers `false` for every such query it
+has to evaluate itself, and throws `PlatformNotSupportedException` for every other hardware intrinsic.
+
+crossgen2 accounts for this by always compiling the hardware intrinsic methods for these targets, so that
+interpreted code calls compiled ones and gets the same answers. In .NET 11, `--partial` (compile only what
+the `.mibc` profiles name) silently discards those roots. A precompiled method then decides that AdvSimd is
+present and calls a helper that isn't in the image; the interpreter runs the helper, finds AdvSimd
+unsupported, and reaches the `throw new PlatformNotSupportedException()` its CPU-specific branches end with.
+
+What we saw on a .NET MAUI Blazor Hybrid app for iOS with partial composite ReadyToRun: the first victim
+was `Ascii.GetIndexOfFirstNonAsciiByte_Intrinsified`, so UTF-8 decoding threw. The runtime decodes UTF-8
+to build an exception's stack trace, so every later exception threw again while being raised, and the app
+hung on its splash screen with one core at 100%, with no crash and no error. Which code fails first
+depends on what the profile leaves out.
+
+| crossgen2 | Hardware intrinsic methods in the image | Result |
+|---|---|---|
+| .NET 11.0.0 | 0 | Hangs at startup |
+| this package | 58, plus the 4 `IsHardwareAccelerated` queries (+2.6 KB of code) | Starts and runs normally |
+
+Full (non-partial) ReadyToRun isn't affected: it compiles these methods anyway.
+
+### The fix
+
+[`0002-allow-intrinsic-roots-in-partial-no-jit.patch`](patches/0002-allow-intrinsic-roots-in-partial-no-jit.patch)
+(dotnet/runtime#134030) lets hardware intrinsic methods past the profile filter of `--partial` on targets
+without a JIT, and
+[`0003-root-vector-acceleration-queries-in-partial-no-jit.patch`](patches/0003-root-vector-acceleration-queries-in-partial-no-jit.patch)
+(dotnet/runtime#138183) does the same for the `Vector*.IsHardwareAccelerated` queries. Targets with a JIT,
+and every other method, are filtered as before.
 
 ## Usage
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.1" PrivateAssets="all" />
+  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.2" PrivateAssets="all" />
 </ItemGroup>
 ```
 
-Add it to the project you publish with ReadyToRun (e.g. the Android app). When it's used, the build log
-says `ActualLab.Crossgen2.Patched: ReadyToRun uses <path>`.
+Add it to the project you publish with ReadyToRun (e.g. the Android or iOS app). When it's used, the build
+log says `ActualLab.Crossgen2.Patched: ReadyToRun uses <path>`.
 
 - It applies only when the project's crossgen2 pack is exactly the .NET version the package was built
   for (the first three parts of its version). With any other version, it warns (`ALCG2001`) and the SDK's
@@ -54,9 +97,13 @@ says `ActualLab.Crossgen2.Patched: ReadyToRun uses <path>`.
   the SDK's crossgen2 is used.
 - To turn it off without removing it: `<ActualLabCrossgen2PatchedEnabled>false</ActualLabCrossgen2PatchedEnabled>`.
 
-To check a device: if ReadyToRun code is rejected, `System.Runtime.JitInfo.GetCompiledMethodCount()`
-at your first screen is in the tens of thousands instead of hundreds. On Android, `adb shell grep -m1
-Features /proc/cpuinfo` lists `atomics` when the CPU has LSE.
+To check an Android device for the LSE problem: if ReadyToRun code is rejected,
+`System.Runtime.JitInfo.GetCompiledMethodCount()` at your first screen is in the tens of thousands instead
+of hundreds, and `adb shell grep -m1 Features /proc/cpuinfo` lists `atomics` when the CPU has LSE.
+
+To check a partial image for the intrinsics problem: build with crossgen2's `--mapcsv` and look for
+`System_Runtime_Intrinsics_Arm` methods in the `.r2r.map.csv` next to the image. With this package there
+are some; with .NET 11.0.0's crossgen2 there are none.
 
 ## How it works
 
@@ -86,9 +133,9 @@ CI ([`Build.yml`](.github/workflows/Build.yml)) builds all three hosts and packs
 
 ### Moving to a new .NET version
 
-If a .NET servicing release still lacks the fix: update `build/versions.env` (the .NET version, the
+If a .NET servicing release still lacks the fixes: update `build/versions.env` (the .NET version, the
 dotnet/runtime commit it was built from, the package version) and the version in the targets file,
-check that the patch still applies, and publish. The dotnet/runtime commit is the `runtime` entry of
+check that the patches still apply, and publish. The dotnet/runtime commit is the `runtime` entry of
 `src/source-manifest.json` in [dotnet/dotnet](https://github.com/dotnet/dotnet) at the commit that
 Microsoft's crossgen2 reports in its version info (`ProductVersion` on Windows).
 
