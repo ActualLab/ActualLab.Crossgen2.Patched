@@ -135,6 +135,10 @@ first copy of its neighbour, and the second copy is read.
 resets the reader after every entry, resolvable or not. Profiles written twice keep working: the
 reader adds methods with `TryAdd`, so the second copy changes nothing.
 
+Measured on a .NET MAUI Blazor Hybrid app for Android arm64, with a profile merged from Android,
+iOS and Windows recordings (~64k entries): the single-copy profile with this package compiled every
+method that the doubled profile compiled with 11.0.0.3, plus 132 more that the doubling still lost.
+
 ## Usage
 
 ```xml
