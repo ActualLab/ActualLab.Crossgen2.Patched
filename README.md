@@ -1,12 +1,14 @@
 # ActualLab.Crossgen2.Patched
 
 .NET 11's crossgen2 (the ReadyToRun compiler), with fixes from dotnet/runtime `main` that .NET 11 doesn't
-have yet. It's a drop-in NuGet package: reference it, and the .NET SDK compiles your ReadyToRun code with it.
+have yet, plus one opt-in of our own. It's a drop-in NuGet package: reference it, and the .NET SDK compiles
+your ReadyToRun code with it.
 
 | Fix | Affects | Upstream |
 |---|---|---|
 | [No LSE in the arm64 ReadyToRun baseline](#lse-atomics-on-linux-and-android-arm64) | Linux and Android arm64 | [#137369](https://github.com/dotnet/runtime/pull/137369) for [#137348](https://github.com/dotnet/runtime/issues/137348) |
 | [Hardware intrinsics in partial ReadyToRun images](#partial-readytorun-on-ios-and-other-targets-without-a-jit) | iOS, tvOS, Mac Catalyst, browser: targets without a JIT | [#134030](https://github.com/dotnet/runtime/pull/134030), [#138183](https://github.com/dotnet/runtime/pull/138183) |
+| [Opt-in: precompile `[AggressiveOptimization]` methods](#opt-in-precompiled-aggressiveoptimization-methods) | Targets with a JIT, when JIT time at startup matters | None: this package only |
 
 **This is not an official Microsoft build.** Remove it once a .NET servicing release contains the fixes.
 
@@ -79,11 +81,45 @@ without a JIT, and
 (dotnet/runtime#138183) does the same for the `Vector*.IsHardwareAccelerated` queries. Targets with a JIT,
 and every other method, are filtered as before.
 
+## Opt-in: precompiled `[AggressiveOptimization]` methods
+
+### The problem
+
+crossgen2 never precompiles a method marked `[MethodImpl(MethodImplOptions.AggressiveOptimization)]` for a
+target with a JIT, so each one is JIT-compiled at full optimization on first call. CoreLib marks
+`AsyncTaskMethodBuilder<T>.AwaitUnsafeOnCompleted<TAwaiter>` this way to keep its Tier0 code from boxing,
+and an app gets one instantiation per result and awaiter type it awaits on. On the app below that was the
+largest group of methods still JIT-compiled at startup.
+
+### The fix
+
+[`0004-opt-in-compile-aggressive-optimization.patch`](patches/0004-opt-in-compile-aggressive-optimization.patch)
+adds a crossgen2 option, `--compile-aggressive-optimization`, that precompiles these methods like any other.
+It's off by default; turn it on with:
+
+```xml
+<PropertyGroup>
+  <ActualLabCrossgen2CompileAggressiveOptimization>true</ActualLabCrossgen2CompileAggressiveOptimization>
+</PropertyGroup>
+```
+
+The runtime doesn't tier these methods, so their precompiled code is used for the life of the process
+and never replaced with code for the actual CPU. That costs nothing for methods like the one above, but a
+vectorized hot loop marked this way would stay on the baseline instruction set. Use it with `--partial`
+(profile-guided) ReadyToRun, where only the methods your `.mibc` profiles name are compiled.
+
+What we measured on the Android emulator (x64) with partial composite ReadyToRun, at the first screen:
+
+| `ActualLabCrossgen2CompileAggressiveOptimization` | Methods JIT-compiled | JIT time |
+|---|---|---|
+| off | 138-140 | 58-74 ms |
+| on | 64-66 | 28-38 ms |
+
 ## Usage
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.2" PrivateAssets="all" />
+  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.3" PrivateAssets="all" />
 </ItemGroup>
 ```
 

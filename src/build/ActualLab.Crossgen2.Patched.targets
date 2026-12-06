@@ -8,6 +8,9 @@
     contain the fix. Otherwise the build warns and uses the SDK's crossgen2 as usual.
 
     Opt out with <ActualLabCrossgen2PatchedEnabled>false</ActualLabCrossgen2PatchedEnabled>.
+
+    <ActualLabCrossgen2CompileAggressiveOptimization>true</ActualLabCrossgen2CompileAggressiveOptimization>
+    also precompiles [AggressiveOptimization] methods; it takes effect only with the patched crossgen2.
   -->
   <PropertyGroup>
     <ActualLabCrossgen2PatchedEnabled Condition="'$(ActualLabCrossgen2PatchedEnabled)' == ''">true</ActualLabCrossgen2PatchedEnabled>
@@ -38,6 +41,11 @@
       <ResolvedCrossgen2Pack Remove="@(_ActualLabCrossgen2Pack)" />
       <ResolvedCrossgen2Pack Include="@(_ActualLabCrossgen2Pack)" PackageDirectory="$(_ActualLabCrossgen2PatchedDir)" />
     </ItemGroup>
+    <!-- Only the patched crossgen2 knows this option, so it is added only when that one is used -->
+    <PropertyGroup Condition="'$(ActualLabCrossgen2CompileAggressiveOptimization)' == 'true' and '@(_ActualLabCrossgen2Pack)' != '' and Exists('$(_ActualLabCrossgen2PatchedDir)tools')">
+      <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRunCrossgen2ExtraArgs)' != ''">$(PublishReadyToRunCrossgen2ExtraArgs);--compile-aggressive-optimization</PublishReadyToRunCrossgen2ExtraArgs>
+      <PublishReadyToRunCrossgen2ExtraArgs Condition="'$(PublishReadyToRunCrossgen2ExtraArgs)' == ''">--compile-aggressive-optimization</PublishReadyToRunCrossgen2ExtraArgs>
+    </PropertyGroup>
     <Message Importance="high"
              Condition="'@(_ActualLabCrossgen2Pack)' != '' and Exists('$(_ActualLabCrossgen2PatchedDir)tools')"
              Text="ActualLab.Crossgen2.Patched: ReadyToRun uses $(_ActualLabCrossgen2PatchedDir)tools" />

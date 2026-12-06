@@ -1,0 +1,70 @@
+diff --git a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunCompilerContext.cs b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunCompilerContext.cs
+index 2ab5de354a2..9a023686ff4 100644
+--- a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunCompilerContext.cs
++++ b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/ReadyToRunCompilerContext.cs
+@@ -105,6 +105,10 @@ public ReadyToRunCompilerContext(
+ 
+         public bool TargetAllowsRuntimeCodeGeneration { get; }
+ 
++        // Precompiled code for such a method is used for the life of the process: the runtime
++        // doesn't tier these methods, so it is never replaced with code for the actual CPU
++        public bool CompileAggressiveOptimization { get; set; }
++
+         public override FieldLayoutAlgorithm GetLayoutAlgorithmForType(DefType type)
+         {
+             if (type.IsObject)
+diff --git a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/JitInterface/CorInfoImpl.ReadyToRun.cs b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/JitInterface/CorInfoImpl.ReadyToRun.cs
+index 6c97b1fc859..00beb13eb4f 100644
+--- a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/JitInterface/CorInfoImpl.ReadyToRun.cs
++++ b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/JitInterface/CorInfoImpl.ReadyToRun.cs
+@@ -550,7 +550,8 @@ private static mdToken FindGenericMethodArgTypeSpec(EcmaModule module)
+         public static bool ShouldSkipCompilation(InstructionSetSupport instructionSetSupport, MethodDesc methodNeedingCode, ReadyToRunCodegenCompilation compilation = null)
+         {
+             bool targetAllowsRuntimeCodeGeneration = ((ReadyToRunCompilerContext)methodNeedingCode.Context).TargetAllowsRuntimeCodeGeneration;
+-            if (methodNeedingCode.IsAggressiveOptimization && targetAllowsRuntimeCodeGeneration)
++            if (methodNeedingCode.IsAggressiveOptimization && targetAllowsRuntimeCodeGeneration
++                && !((ReadyToRunCompilerContext)methodNeedingCode.Context).CompileAggressiveOptimization)
+             {
+                 return true;
+             }
+diff --git a/src/coreclr/tools/aot/crossgen2/Crossgen2RootCommand.cs b/src/coreclr/tools/aot/crossgen2/Crossgen2RootCommand.cs
+index 644fe3d92b0..5b13acc60dd 100644
+--- a/src/coreclr/tools/aot/crossgen2/Crossgen2RootCommand.cs
++++ b/src/coreclr/tools/aot/crossgen2/Crossgen2RootCommand.cs
+@@ -66,6 +66,8 @@ internal class Crossgen2RootCommand : RootCommand
+             new("--partial") { Description = SR.PartialImageOption };
+         public Option<bool> CompileBubbleGenerics { get; } =
+             new("--compilebubblegenerics") { Description = SR.BubbleGenericsOption };
++        public Option<bool> CompileAggressiveOptimization { get; } =
++            new("--compile-aggressive-optimization") { Description = "Precompile methods marked [MethodImpl(MethodImplOptions.AggressiveOptimization)] instead of leaving them to the JIT" };
+         public Option<bool> EmbedPgoData { get; } =
+             new("--embed-pgo-data") { Description = SR.EmbedPgoDataOption };
+         public Option<string> DgmlLogFileName { get; } =
+@@ -185,6 +187,7 @@ public Crossgen2RootCommand(string[] args) : base(SR.Crossgen2BannerText)
+             Options.Add(SingleFileCompilation);
+             Options.Add(Partial);
+             Options.Add(CompileBubbleGenerics);
++            Options.Add(CompileAggressiveOptimization);
+             Options.Add(EmbedPgoData);
+             Options.Add(DgmlLogFileName);
+             Options.Add(GenerateFullDgmlLog);
+diff --git a/src/coreclr/tools/aot/crossgen2/Program.cs b/src/coreclr/tools/aot/crossgen2/Program.cs
+index ebd233ed68f..06c2844dd18 100644
+--- a/src/coreclr/tools/aot/crossgen2/Program.cs
++++ b/src/coreclr/tools/aot/crossgen2/Program.cs
+@@ -150,6 +150,7 @@ public int Run()
+                 targetAllowsRuntimeCodeGeneration,
+                 instructionSetSupport,
+                 oldTypeSystemContext: null);
++            _typeSystemContext.CompileAggressiveOptimization = Get(_command.CompileAggressiveOptimization);
+ 
+             string compositeRootPath = Get(_command.CompositeRootPath);
+ 
+@@ -295,6 +296,7 @@ public int Run()
+                             targetAllowsRuntimeCodeGeneration,
+                             _typeSystemContext.InstructionSetSupport,
+                             _typeSystemContext);
++                        typeSystemContext.CompileAggressiveOptimization = _typeSystemContext.CompileAggressiveOptimization;
+                         typeSystemContext.InputFilePaths = singleCompilationInputFilePaths;
+                         typeSystemContext.ReferenceFilePaths = referenceFilePaths;
+                         typeSystemContext.SetSystemModule((EcmaModule)typeSystemContext.GetModuleForSimpleName(systemModuleName));
