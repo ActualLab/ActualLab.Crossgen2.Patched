@@ -1,0 +1,24 @@
+diff --git a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/IBC/MIbcProfileParser.cs b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/IBC/MIbcProfileParser.cs
+index a16b10060b4..a7da50b324d 100644
+--- a/src/coreclr/tools/aot/ILCompiler.ReadyToRun/IBC/MIbcProfileParser.cs
++++ b/src/coreclr/tools/aot/ILCompiler.ReadyToRun/IBC/MIbcProfileParser.cs
+@@ -557,12 +557,14 @@ private static List<MethodProfileData> ReadMIbcGroup(EcmaMethod method)
+                                 // If the method being loaded didn't have meaningful input, skip
+                                 methodProfileData.Add(new MethodProfileData((MethodDesc)methodInProgress, MethodProfilingDataFlags.ReadMethodCode, exclusiveWeight, weights, 0xFFFFFFFF, pgoSchemaData));
+                             }
+-                            state = MibcGroupParseState.LookingForNextMethod;
+-                            exclusiveWeight = 0;
+-                            weights = null;
+-                            instrumentationDataLongs = null;
+-                            pgoSchemaData = null;
+                         }
++                        // Reset after an unresolvable entry too: otherwise the next entry's ldtoken is read
++                        // in the LookingForOptionalData state and that entry is dropped as well
++                        state = MibcGroupParseState.LookingForNextMethod;
++                        exclusiveWeight = 0;
++                        weights = null;
++                        instrumentationDataLongs = null;
++                        pgoSchemaData = null;
+                         methodInProgress = null;
+                         break;
+                     default:

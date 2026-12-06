@@ -9,6 +9,7 @@ your ReadyToRun code with it.
 | [No LSE in the arm64 ReadyToRun baseline](#lse-atomics-on-linux-and-android-arm64) | Linux and Android arm64 | [#137369](https://github.com/dotnet/runtime/pull/137369) for [#137348](https://github.com/dotnet/runtime/issues/137348) |
 | [Hardware intrinsics in partial ReadyToRun images](#partial-readytorun-on-ios-and-other-targets-without-a-jit) | iOS, tvOS, Mac Catalyst, browser: targets without a JIT | [#134030](https://github.com/dotnet/runtime/pull/134030), [#138183](https://github.com/dotnet/runtime/pull/138183) |
 | [Opt-in: precompile `[AggressiveOptimization]` methods](#opt-in-precompiled-aggressiveoptimization-methods) | Targets with a JIT, when JIT time at startup matters | None: this package only |
+| [`.mibc` entries after an unresolvable method are no longer dropped](#mibc-entries-after-an-unresolvable-method) | Every target compiled with `.mibc` profiles | None: this package only |
 
 **This is not an official Microsoft build.** Remove it once a .NET servicing release contains the fixes.
 
@@ -115,11 +116,30 @@ What we measured on the Android emulator (x64) with partial composite ReadyToRun
 | off | 138-140 | 58-74 ms |
 | on | 64-66 | 28-38 ms |
 
+## .mibc entries after an unresolvable method
+
+### The problem
+
+crossgen2's profile reader (`MIbcProfileParser.ReadMIbcGroup`) drops the entry that follows one whose
+method doesn't resolve: a method renamed since the profile was recorded, or one that exists only on
+another platform. After an unresolvable entry it doesn't return to looking for the next method, so the
+next entry's method token is read as optional data. A profile merged from several builds and platforms
+has many such entries, and each one silently costs a neighbour.
+
+The workaround without this fix is to write every entry twice: the unresolvable entry swallows the
+first copy of its neighbour, and the second copy is read.
+
+### The fix
+
+[`0005-mibc-reader-keeps-entry-after-unresolvable-one.patch`](patches/0005-mibc-reader-keeps-entry-after-unresolvable-one.patch)
+resets the reader after every entry, resolvable or not. Profiles written twice keep working: the
+reader adds methods with `TryAdd`, so the second copy changes nothing.
+
 ## Usage
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.3" PrivateAssets="all" />
+  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.4" PrivateAssets="all" />
 </ItemGroup>
 ```
 
