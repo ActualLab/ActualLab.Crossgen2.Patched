@@ -41,7 +41,7 @@ if [ -z "${RUNTIME_DIR:-}" ]; then
 fi
 test "$(git -C "$runtime" rev-parse HEAD)" = "$RUNTIME_COMMIT" \
     || { echo "$runtime is not at $RUNTIME_COMMIT" >&2; exit 1; }
-git -C "$runtime" checkout -q -- src/coreclr/tools/Common
+git -C "$runtime" checkout -q -- src/coreclr/tools
 for patch in "$root"/patches/*.patch; do
     git -C "$runtime" apply --whitespace=nowarn "$patch"
 done
