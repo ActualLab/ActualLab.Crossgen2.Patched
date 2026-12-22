@@ -143,7 +143,7 @@ method that the doubled profile compiled with 11.0.0.3, plus 132 more that the d
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.0.4" PrivateAssets="all" />
+  <PackageReference Include="ActualLab.Crossgen2.Patched" Version="11.0.1.1" PrivateAssets="all" />
 </ItemGroup>
 ```
 

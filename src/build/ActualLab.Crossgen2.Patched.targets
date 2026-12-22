@@ -15,7 +15,7 @@
   <PropertyGroup>
     <ActualLabCrossgen2PatchedEnabled Condition="'$(ActualLabCrossgen2PatchedEnabled)' == ''">true</ActualLabCrossgen2PatchedEnabled>
     <!-- Keep in sync with DOTNET_VERSION in build/versions.env (build/pack.sh checks it) -->
-    <ActualLabCrossgen2PatchedDotNetVersion>11.0.0</ActualLabCrossgen2PatchedDotNetVersion>
+    <ActualLabCrossgen2PatchedDotNetVersion>11.0.1</ActualLabCrossgen2PatchedDotNetVersion>
   </PropertyGroup>
 
   <Target Name="ActualLabUsePatchedCrossgen2"
