@@ -28,7 +28,12 @@ pack_id="microsoft.netcore.app.crossgen2.$rid"
 curl -fsSL -o "$work/pack.nupkg" \
     "https://api.nuget.org/v3-flatcontainer/$pack_id/$DOTNET_VERSION/$pack_id.$DOTNET_VERSION.nupkg"
 mkdir -p "$work/pack"
-(cd "$work/pack" && unzip -q ../pack.nupkg)
+if command -v unzip > /dev/null; then
+    (cd "$work/pack" && unzip -q ../pack.nupkg)
+else
+    # GitHub's Windows image has no unzip. Windows' own tar reads .zip files, Git's GNU tar doesn't
+    (cd "$work/pack" && /c/Windows/System32/tar.exe -xf ../pack.nupkg)
+fi
 
 # 2. dotnet/runtime at the commit DOTNET_VERSION was built from, plus our patches
 runtime="${RUNTIME_DIR:-$work/runtime}"
